@@ -12,3 +12,14 @@ def draw_health_bar(surface, x, y, width, height, current, maximum):
 
 def draw_text(surface, font, text, pos, color=settings.COLOR_TEXT):
     surface.blit(font.render(text, True, color), pos)
+
+
+def draw_centered_text(surface, font, text, center, color=settings.COLOR_TEXT):
+    image = font.render(text, True, color)
+    surface.blit(image, image.get_rect(center=center))
+
+
+def dim_screen(surface):
+    shade = pygame.Surface(surface.get_size(), pygame.SRCALPHA)
+    shade.fill((0, 0, 0, 150))
+    surface.blit(shade, (0, 0))

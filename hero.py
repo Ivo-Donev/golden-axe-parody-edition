@@ -18,6 +18,9 @@ class Hero(pygame.sprite.Sprite):
 
         self.attack_active = False
         self.hit_targets = set()
+        self.combo_step = 0
+        self.current_move = settings.COMBO[0]
+        self.hurt_timer = 0.0
 
         self.state = IdleState()
         self.state.enter(self)
@@ -32,6 +35,19 @@ class Hero(pygame.sprite.Sprite):
     def request_attack(self):
         self.attack_requested = True
 
+    def take_damage(self, damage, push_direction):
+        if self.hurt_timer > 0 or self.hp <= 0:
+            return
+        self.hp = max(0, self.hp - damage)
+        self.hurt_timer = settings.HERO_HURT_TIME
+        self.x += push_direction * settings.HERO_HURT_KNOCKBACK
+        self.keep_on_floor()
+
+    def keep_on_floor(self):
+        half_w = settings.HERO_SIZE[0] / 2
+        self.x = max(half_w, min(settings.SCREEN_WIDTH - half_w, self.x))
+        self.y = max(settings.FLOOR_TOP, min(settings.FLOOR_BOTTOM, self.y))
+
     def move(self, dt):
         dx = max(-1, min(1, self.move_x))
         dy = max(-1, min(1, self.move_y))
@@ -42,11 +58,11 @@ class Hero(pygame.sprite.Sprite):
             self.facing = 1 if dx > 0 else -1
         self.x += dx * settings.HERO_SPEED * dt
         self.y += dy * settings.HERO_SPEED * 0.6 * dt
-        half_w = settings.HERO_SIZE[0] / 2
-        self.x = max(half_w, min(settings.SCREEN_WIDTH - half_w, self.x))
-        self.y = max(settings.FLOOR_TOP, min(settings.FLOOR_BOTTOM, self.y))
+        self.keep_on_floor()
 
     def update(self, dt):
+        if self.hurt_timer > 0:
+            self.hurt_timer -= dt
         new_state = self.state.update(self, dt)
         if new_state is not None:
             self.state = new_state
@@ -59,7 +75,7 @@ class Hero(pygame.sprite.Sprite):
     def attack_hitbox(self):
         if not self.attack_active:
             return None
-        width = settings.ATTACK_RANGE
+        width = self.current_move["range"]
         height = settings.HERO_SIZE[1] // 2
         if self.facing == 1:
             left = self.rect.right
@@ -73,7 +89,9 @@ class Hero(pygame.sprite.Sprite):
             surface, settings.COLOR_SHADOW,
             (self.rect.left - 4, self.rect.bottom - 8, self.rect.width + 8, 16),
         )
-        color = settings.COLOR_HERO_ATTACK if self.state.name == "attack" else settings.COLOR_HERO
+        if self.hurt_timer > 0 and int(self.hurt_timer * 12) % 2 == 0:
+            return
+        color = settings.COLOR_HERO_ATTACK if self.state.is_attack else settings.COLOR_HERO
         pygame.draw.rect(surface, color, self.rect, border_radius=6)
         eye_x = self.rect.centerx + self.facing * 12
         pygame.draw.circle(surface, (20, 20, 30), (eye_x, self.rect.top + 18), 5)
