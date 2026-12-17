@@ -1,9 +1,11 @@
 import pygame
 
+import events
 import settings
 from commands import InputHandler
 from enemy import Enemy
 from hero import Hero
+from score import HudMessages, Score
 from ui import draw_centered_text, draw_health_bar, draw_text, dim_screen
 
 
@@ -40,12 +42,18 @@ class MenuScene(Scene):
 
 class PlayScene(Scene):
     def __init__(self):
+        self.event_bus = events.EventBus()
         self.input = InputHandler()
-        self.hero = Hero(220, 420)
-        self.enemies = pygame.sprite.Group(Enemy(640, 410))
-        self.hits_landed = 0
-        self.best_combo = 0
+        self.hero = Hero(220, 420, self.event_bus)
+        self.enemies = pygame.sprite.Group(Enemy(640, 410, self.event_bus))
+        self.score = Score(self.event_bus)
+        self.messages = HudMessages(self.event_bus)
         self.time_alive = 0.0
+        self.hero_died = False
+        self.event_bus.subscribe(events.HERO_DIED, self.on_hero_died)
+
+    def on_hero_died(self):
+        self.hero_died = True
 
     def handle_event(self, game, event):
         if event.type == pygame.KEYDOWN and event.key in (pygame.K_ESCAPE, pygame.K_p):
@@ -66,8 +74,9 @@ class PlayScene(Scene):
         self.enemies.update(dt)
         self.check_hits()
         self.check_enemy_contact()
+        self.messages.update(dt)
 
-        if self.hero.hp <= 0:
+        if self.hero_died:
             game.change_scene(GameOverScene(self))
 
     def check_hits(self):
@@ -80,10 +89,9 @@ class PlayScene(Scene):
                 continue
             same_depth = abs(enemy.y - self.hero.y) <= settings.ATTACK_DEPTH_TOLERANCE
             if same_depth and hitbox.colliderect(enemy.rect):
-                enemy.take_hit(move["damage"], self.hero.facing, move["knockdown"])
+                enemy.take_hit(move["damage"], self.hero.facing, move["knockdown"],
+                               self.hero.combo_step + 1)
                 self.hero.hit_targets.add(enemy)
-                self.hits_landed += 1
-                self.best_combo = max(self.best_combo, self.hero.combo_step + 1)
 
     def check_enemy_contact(self):
         for enemy in self.enemies:
@@ -115,8 +123,10 @@ class PlayScene(Scene):
                                 enemy.rect.width, 6, enemy.hp, enemy.max_hp)
 
         draw_health_bar(surface, 20, 20, 220, 16, self.hero.hp, settings.HERO_MAX_HP)
-        draw_text(surface, game.font, f"Hits: {self.hits_landed}", (20, 44))
-        draw_text(surface, game.font, f"State: {self.hero.state.name}", (20, 68))
+        draw_text(surface, game.font, f"Score: {self.score.points}", (20, 44))
+        draw_text(surface, game.font, f"Hits: {self.score.hits}", (20, 68))
+        draw_text(surface, game.font, f"State: {self.hero.state.name}", (20, 92))
+        self.messages.draw(surface, game.big_font)
         draw_text(surface, game.font,
                   "WASD to Move ; Space/J to Hit - F1 shows the enemy hitbox ; Esc / P to pause",
                   (20, settings.SCREEN_HEIGHT - 30))
@@ -167,8 +177,11 @@ class GameOverScene(Scene):
         dim_screen(surface)
         center = settings.SCREEN_WIDTH // 2
         play = self.play_scene
-        draw_centered_text(surface, game.big_font, "GAME OVER", (center, 170), settings.COLOR_ENEMY)
-        draw_centered_text(surface, game.font, f"Hits: {play.hits_landed}", (center, 250))
-        draw_centered_text(surface, game.font, f"Best combo: {play.best_combo}", (center, 280))
-        draw_centered_text(surface, game.font, f"Time: {play.time_alive:.1f} s", (center, 310))
-        draw_centered_text(surface, game.font, "Enter - play again    Esc - menu", (center, 380))
+        score = play.score
+        draw_centered_text(surface, game.big_font, "GAME OVER", (center, 150), settings.COLOR_ENEMY)
+        draw_centered_text(surface, game.font, f"Score: {score.points}", (center, 220))
+        draw_centered_text(surface, game.font, f"Hits: {score.hits}", (center, 250))
+        draw_centered_text(surface, game.font, f"Best combo: {score.best_combo}", (center, 280))
+        draw_centered_text(surface, game.font, f"Knockdowns: {score.knockdowns}   K.O.: {score.defeated}", (center, 310))
+        draw_centered_text(surface, game.font, f"Time: {play.time_alive:.1f} s", (center, 340))
+        draw_centered_text(surface, game.font, "Enter - play again    Esc - menu", (center, 400))

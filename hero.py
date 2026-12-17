@@ -1,12 +1,14 @@
 import pygame
 
+import events
 import settings
 from states import IdleState
 
 
 class Hero(pygame.sprite.Sprite):
-    def __init__(self, x, y):
+    def __init__(self, x, y, event_bus):
         super().__init__()
+        self.event_bus = event_bus
         self.x = float(x)
         self.y = float(y)
         self.facing = 1
@@ -42,6 +44,9 @@ class Hero(pygame.sprite.Sprite):
         self.hurt_timer = settings.HERO_HURT_TIME
         self.x += push_direction * settings.HERO_HURT_KNOCKBACK
         self.keep_on_floor()
+        self.event_bus.emit(events.HERO_HURT, damage=damage, hp=self.hp)
+        if self.hp == 0:
+            self.event_bus.emit(events.HERO_DIED)
 
     def keep_on_floor(self):
         half_w = settings.HERO_SIZE[0] / 2

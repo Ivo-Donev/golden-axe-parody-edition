@@ -1,11 +1,13 @@
 import pygame
 
+import events
 import settings
 
 
 class Enemy(pygame.sprite.Sprite):
-    def __init__(self, x, y):
+    def __init__(self, x, y, event_bus):
         super().__init__()
+        self.event_bus = event_bus
         self.spawn_x = float(x)
         self.x = float(x)
         self.y = float(y)
@@ -24,7 +26,7 @@ class Enemy(pygame.sprite.Sprite):
     def is_dangerous(self):
         return self.can_be_hit()
 
-    def take_hit(self, damage, from_direction, knockdown=False):
+    def take_hit(self, damage, from_direction, knockdown=False, combo=1):
         if not self.can_be_hit():
             return
         self.hp = max(0, self.hp - damage)
@@ -33,11 +35,14 @@ class Enemy(pygame.sprite.Sprite):
         self.x += from_direction * push
         half_w = settings.ENEMY_SIZE[0] / 2
         self.x = max(half_w, min(settings.SCREEN_WIDTH - half_w, self.x))
+        self.event_bus.emit(events.ENEMY_HIT, enemy=self, damage=damage, combo=combo)
         if self.hp == 0:
             self.defeated = True
             self.respawn_timer = settings.ENEMY_RESPAWN_TIME
+            self.event_bus.emit(events.ENEMY_DEFEATED, enemy=self)
         elif knockdown:
             self.knockdown_timer = settings.ENEMY_KNOCKDOWN_TIME
+            self.event_bus.emit(events.ENEMY_KNOCKED_DOWN, enemy=self)
 
     def update(self, dt):
         if self.flash_timer > 0:
